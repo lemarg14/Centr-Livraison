@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Suivre mon colis</title><meta name="description" content="Suivez votre colis avec son numéro."><meta name="theme-color" content="#0C0E0C"><meta name="referrer" content="no-referrer"><link rel="icon" href="icone.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap" rel="stylesheet"><link rel="stylesheet" href="commun.css">
+<style>
+body{min-height:100vh;display:flex;flex-direction:column}
+.haut{background:var(--encre);color:var(--creme);padding:22px 20px 92px}.haut>div,.corps,.bas{width:min(640px,100%);margin:0 auto}
+.nom{font-size:24px;font-weight:900;letter-spacing:-.04em;margin-bottom:26px}
+form{display:flex;gap:8px}form .saisie{flex:1;min-width:0;min-height:52px;font-size:17px;font-weight:700;color:var(--encre);border:0}form .btn{min-height:52px;border-radius:10px}
+.haut label{display:block;font-weight:700;font-size:15px;margin-bottom:8px}.haut :focus-visible{outline-color:var(--citron)}
+.corps{padding:0 16px;margin-top:-64px;flex:1}
+.carte{background:#fff;border:1px solid var(--trait);border-radius:18px;padding:24px 22px;margin-bottom:14px}
+.carte h1{font-size:clamp(26px,7vw,36px);font-weight:900;letter-spacing:-.035em;text-wrap:balance;margin:2px 0 6px}
+.quand{display:inline-block;background:var(--citron);font-weight:800;font-size:18px;padding:8px 14px;border-radius:10px;margin:10px 0 4px}
+.et{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:22px 0 0;padding:0;font-size:12px;font-weight:600;color:var(--gris);line-height:1.3}.et li{border-top:6px solid var(--fond2);padding-top:8px}.et li.on{border-color:var(--encre);color:var(--encre)}.et.mal li.on:last-of-type,.et li.ko{border-color:var(--mal);color:var(--mal)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0}dt{color:var(--gris)}dd{margin:0;font-weight:700;text-align:right}
+.fil{list-style:none;margin:14px 0 0;padding:0}.fil li{padding:0 0 18px 24px;position:relative;border-left:2px solid var(--trait);margin-left:6px}.fil li:last-child{border-color:transparent;padding-bottom:0}.fil li::before{content:"";position:absolute;left:-7px;top:4px;width:12px;height:12px;border-radius:50%;background:#B9BEAE}.fil li:first-child::before{background:var(--encre)}.fil b{display:block}
+.bas{padding:16px 20px 32px;color:var(--gris);text-align:center}
+@media (max-width:420px){form{flex-direction:column}form .saisie{flex:none}form .btn{align-self:stretch!important}.et{font-size:11px}}
+</style></head><body>
+<header class="haut"><div><div class="nom" id="nom">&nbsp;</div><form id="f"><div style="flex:1;min-width:0"><label for="n">Numéro de suivi</label><input class="saisie" id="n" name="n" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CTR 000 000 0000" style="width:100%"></div><button class="btn p" style="align-self:flex-end">Suivre</button></form></div></header>
+<main class="corps" id="r" aria-live="polite"></main><footer class="bas" id="bas"></footer>
+<script src="config.js"></script><script src="moteur.js"></script><script src="commun.js"></script>
+<script>
+const ET = [['cree', 'Étiquette créée'], ['recu', 'Pris en charge'], ['en_livraison', 'En livraison'], ['livre', 'Livré']], RANG = { cree: 0, recu: 1, en_livraison: 2, echec: 2, livre: 3, retour: 1, annule: 0 };
+let N = '', timer;
+const quart = m => hm(Math.round(m / 15) * 15).replace(':', 'h').replace('h00', 'h');
+function titre(s) {
+  const j = s.jour, a = AUJ(), q = j === a ? 'aujourd\'hui' : j === plusJ(a, 1) ? 'demain' : j > a ? fJour(j) : '';
+  switch (s.statut) {
+    case 'cree': return ['Votre colis est annoncé', 'L\'étiquette est créée. Nous n\'avons pas encore le colis.', q && 'Livraison prévue ' + q];
+    case 'recu': return ['Nous avons votre colis', 'Il partira avec une prochaine tournée.', q && 'Livraison prévue ' + q];
+    case 'en_livraison': { const m = s.eta && min(s.eta), g = Number(s.marge) || 30, passe = s.eta && m + g < min(heureDe(new Date())); return ['Votre colis arrive aujourd\'hui', passe ? 'Notre chauffeur a un peu de retard, il est toujours en tournée.' : 'Il est dans le véhicule de notre chauffeur.', s.eta && !passe && `Entre ${quart(m - g)} et ${quart(m + g)}`]; }
+    case 'livre': return ['Votre colis est livré', s.evenements[0] ? 'Le ' + fDate(s.evenements.find(e => e.statut === 'livre')?.date) : '', ''];
+    case 'echec': return ['Nous n\'avons pas pu livrer', s.evenements.find(e => e.statut === 'echec')?.texte.replace(/^.*?: /, '').replace(/^./, x => x.toUpperCase()) + '. Le colis sera présenté à nouveau.', q && 'Nouveau passage ' + q];
+    case 'retour': return ['Votre colis retourne à l\'expéditeur', 'Contactez l\'expéditeur pour la suite.', ''];
+    default: return ['Cet envoi est annulé', 'Contactez l\'expéditeur pour en savoir plus.', ''];
+  }
+}
+async function voir(n, silence) {
+  clearTimeout(timer); const l = lireCode(n) || lireCode('CTR' + String(n).replace(/\D/g, '')); const r = $('#r');
+  if (!l) { r.innerHTML = '<div class="carte"><b>Ce numéro n\'est pas complet ou contient une erreur.</b><br>Il commence par CTR, suivi de 10 chiffres. Il est écrit sous le code-barres de l\'étiquette.</div>'; return; }
+  N = l.id; $('#n').value = fNum(N); if (!silence) { history.replaceState(null, '', '?n=' + N); r.innerHTML = '<div class="carte gris">Recherche du colis…</div>'; }
+  try {
+    const { suivi: s, entreprise: e } = await api('suivi', { n: N, token: '' }), [t, d, q] = titre(s), k = RANG[s.statut];
+    $('#nom').textContent = e.nom; document.title = t + ' · ' + e.nom;
+    r.innerHTML = `<section class="carte"><h1>${h(t)}</h1><div>${h(d)}</div>${q ? `<div class="quand">${h(q)}</div>` : ''}${['retour', 'annule'].includes(s.statut) ? '' : `<ol class="et">${ET.map(([x, n], i) => `<li class="${i <= k ? 'on' : ''} ${s.statut === 'echec' && i === 2 ? 'ko' : ''}" ${i === k ? 'aria-current="step"' : ''}>${n}</li>`).join('')}</ol>`}</section>
+    <section class="carte"><dl><dt>Numéro</dt><dd class="num">${h(fNum(s.id))}</dd>${s.expediteur ? `<dt>Expéditeur</dt><dd>${h(s.expediteur)}</dd>` : ''}<dt>Destination</dt><dd>${h(s.cp)} ${h(s.ville)}</dd>${s.pieces > 1 ? `<dt>Pièces</dt><dd>${h(s.pieces)}</dd>` : ''}</dl></section>
+    <section class="carte"><h2>Historique</h2><ol class="fil">${s.evenements.map(v => `<li><b>${h(v.texte)}</b><span class="gris">${h(fDate(v.date))}</span></li>`).join('')}</ol></section>`;
+    $('#bas').innerHTML = e.tel || e.email ? `Une question sur la livraison ? ${e.tel ? `<a href="tel:${h(e.tel.replace(/\s/g, ''))}">${h(e.tel)}</a>` : ''}${e.tel && e.email ? ' ou ' : ''}${e.email ? `<a href="mailto:${h(e.email)}">${h(e.email)}</a>` : ''}` : '';
+    if (s.statut === 'en_livraison') timer = setTimeout(function f() { document.hidden ? timer = setTimeout(f, 60000) : voir(N, true); }, 120000);
+  } catch (x) { if (silence) timer = setTimeout(() => voir(N, true), 120000); else r.innerHTML = `<div class="carte"><b>${h(x.reseau ? 'Connexion impossible. Réessayez dans un instant.' : x.message)}</b></div>`; }
+}
+$('#f').onsubmit = e => { e.preventDefault(); voir($('#n').value); };
+const q0 = new URLSearchParams(location.search).get('n'); if (q0) voir(q0); else { $('#nom').textContent = 'Suivi de colis'; $('#r').innerHTML = '<div class="carte">Le numéro est écrit sous le code-barres de l\'étiquette. Vous pouvez aussi scanner le QR code.</div>'; }
+</script></body></html>
